@@ -1,0 +1,972 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>专利网络社区演化分析</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+                         "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #0f172a 100%);
+            color: #f1f5f9;
+            min-height: 100vh;
+            overflow: hidden;
+        }
+
+        .app {
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            width: 100vw;
+        }
+
+        .header {
+            padding: 16px 32px;
+            background: rgba(15, 23, 42, 0.8);
+            border-bottom: 1px solid rgba(71, 85, 105, 0.5);
+            backdrop-filter: blur(10px);
+        }
+
+        .header h1 {
+            font-size: 22px;
+            font-weight: 600;
+            background: linear-gradient(90deg, #3b82f6, #8b5cf6, #ec4899);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            letter-spacing: 0.5px;
+        }
+
+        .header .subtitle {
+            font-size: 12px;
+            color: #94a3b8;
+            margin-top: 4px;
+        }
+
+        .main {
+            flex: 1;
+            display: flex;
+            overflow: hidden;
+        }
+
+        .visualization {
+            flex: 1;
+            position: relative;
+            background:
+                radial-gradient(ellipse at 20% 20%, rgba(59, 130, 246, 0.08) 0%, transparent 50%),
+                radial-gradient(ellipse at 80% 80%, rgba(139, 92, 246, 0.08) 0%, transparent 50%);
+        }
+
+        #bubbleCanvas {
+            width: 100%;
+            height: 100%;
+            cursor: grab;
+        }
+
+        #bubbleCanvas:active {
+            cursor: grabbing;
+        }
+
+        .tooltip {
+            position: absolute;
+            background: rgba(15, 23, 42, 0.95);
+            border: 1px solid rgba(71, 85, 105, 0.8);
+            border-radius: 12px;
+            padding: 12px 16px;
+            font-size: 12px;
+            pointer-events: none;
+            z-index: 100;
+            backdrop-filter: blur(10px);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+            max-width: 280px;
+            opacity: 0;
+            transition: opacity 0.15s ease;
+        }
+
+        .tooltip.visible {
+            opacity: 1;
+        }
+
+        .tooltip .tooltip-title {
+            font-weight: 600;
+            font-size: 14px;
+            margin-bottom: 8px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .tooltip .tooltip-color {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+        }
+
+        .tooltip .tooltip-row {
+            display: flex;
+            justify-content: space-between;
+            margin: 4px 0;
+        }
+
+        .tooltip .tooltip-label {
+            color: #94a3b8;
+        }
+
+        .tooltip .tooltip-value {
+            color: #f1f5f9;
+            font-weight: 500;
+        }
+
+        .sidebar {
+            width: 320px;
+            background: rgba(15, 23, 42, 0.6);
+            border-left: 1px solid rgba(71, 85, 105, 0.5);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .sidebar-section {
+            padding: 20px;
+            border-bottom: 1px solid rgba(71, 85, 105, 0.3);
+        }
+
+        .sidebar-title {
+            font-size: 14px;
+            font-weight: 600;
+            color: #94a3b8;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 12px;
+        }
+
+        .modularity-chart {
+            height: 120px;
+            position: relative;
+        }
+
+        #modularitySvg {
+            width: 100%;
+            height: 100%;
+        }
+
+        .modularity-value {
+            position: absolute;
+            top: 8px;
+            right: 12px;
+            font-size: 28px;
+            font-weight: 700;
+            background: linear-gradient(90deg, #10b981, #34d399);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .modularity-label {
+            position: absolute;
+            top: 40px;
+            right: 12px;
+            font-size: 11px;
+            color: #64748b;
+        }
+
+        .community-details {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px;
+        }
+
+        .community-details::-webkit-scrollbar {
+            width: 4px;
+        }
+
+        .community-details::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        .community-details::-webkit-scrollbar-thumb {
+            background: rgba(71, 85, 105, 0.5);
+            border-radius: 2px;
+        }
+
+        .details-header {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 16px;
+        }
+
+        .details-color {
+            width: 16px;
+            height: 16px;
+            border-radius: 4px;
+        }
+
+        .details-name {
+            font-size: 16px;
+            font-weight: 600;
+        }
+
+        .details-stats {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+
+        .stat-card {
+            background: rgba(30, 41, 59, 0.8);
+            border-radius: 8px;
+            padding: 12px;
+            border: 1px solid rgba(71, 85, 105, 0.3);
+        }
+
+        .stat-label {
+            font-size: 11px;
+            color: #64748b;
+            margin-bottom: 4px;
+        }
+
+        .stat-value {
+            font-size: 18px;
+            font-weight: 600;
+            color: #f1f5f9;
+        }
+
+        .core-nodes-title {
+            font-size: 12px;
+            color: #94a3b8;
+            margin-bottom: 10px;
+        }
+
+        .core-node-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px 12px;
+            background: rgba(30, 41, 59, 0.6);
+            border-radius: 6px;
+            margin-bottom: 6px;
+            font-size: 12px;
+        }
+
+        .core-node-id {
+            font-family: 'SF Mono', 'Consolas', monospace;
+        }
+
+        .core-node-score {
+            color: #10b981;
+            font-weight: 500;
+        }
+
+        .timeline {
+            padding: 16px 32px 24px;
+            background: rgba(15, 23, 42, 0.8);
+            border-top: 1px solid rgba(71, 85, 105, 0.5);
+        }
+
+        .timeline-controls {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            max-width: 900px;
+            margin: 0 auto;
+        }
+
+        .control-btn {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            border: none;
+            background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+            color: white;
+            cursor: pointer;
+            font-size: 16px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s ease;
+            box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3);
+        }
+
+        .control-btn:hover {
+            transform: scale(1.05);
+            box-shadow: 0 6px 20px rgba(59, 130, 246, 0.4);
+        }
+
+        .control-btn:active {
+            transform: scale(0.95);
+        }
+
+        .slider-container {
+            flex: 1;
+            position: relative;
+        }
+
+        #timeSlider {
+            width: 100%;
+            height: 6px;
+            -webkit-appearance: none;
+            appearance: none;
+            background: linear-gradient(90deg, #334155, #475569);
+            border-radius: 3px;
+            outline: none;
+            cursor: pointer;
+        }
+
+        #timeSlider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+            cursor: pointer;
+            box-shadow: 0 2px 8px rgba(59, 130, 246, 0.5);
+            transition: all 0.2s ease;
+        }
+
+        #timeSlider::-webkit-slider-thumb:hover {
+            transform: scale(1.1);
+            box-shadow: 0 4px 16px rgba(59, 130, 246, 0.6);
+        }
+
+        .time-display {
+            min-width: 100px;
+            text-align: center;
+            font-size: 14px;
+            color: #e2e8f0;
+            font-weight: 500;
+        }
+
+        .speed-select {
+            background: rgba(30, 41, 59, 0.8);
+            border: 1px solid rgba(71, 85, 105, 0.5);
+            color: #e2e8f0;
+            padding: 6px 12px;
+            border-radius: 6px;
+            font-size: 12px;
+            cursor: pointer;
+            outline: none;
+        }
+
+        .speed-select:focus {
+            border-color: #3b82f6;
+        }
+
+        .loading-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(15, 23, 42, 0.9);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+            transition: opacity 0.3s ease;
+        }
+
+        .loading-overlay.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .spinner {
+            width: 48px;
+            height: 48px;
+            border: 3px solid rgba(59, 130, 246, 0.2);
+            border-top-color: #3b82f6;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .loading-text {
+            margin-top: 16px;
+            color: #94a3b8;
+            font-size: 14px;
+        }
+
+        .empty-details {
+            color: #64748b;
+            font-size: 13px;
+            text-align: center;
+            padding: 40px 20px;
+        }
+    </style>
+</head>
+<body>
+    <div class="app">
+        <header class="header">
+            <h1>专利网络社区演化分析</h1>
+            <div class="subtitle">基于Louvain算法的动态社区结构检测与可视化</div>
+        </header>
+
+        <main class="main">
+            <section class="visualization">
+                <canvas id="bubbleCanvas"></canvas>
+                <div class="tooltip" id="tooltip"></div>
+            </section>
+
+            <aside class="sidebar">
+                <div class="sidebar-section">
+                    <div class="sidebar-title">模块度 (Modularity)</div>
+                    <div class="modularity-chart">
+                        <svg id="modularitySvg"></svg>
+                        <div class="modularity-value" id="modularityValue">0.00</div>
+                        <div class="modularity-label">当前模块度</div>
+                    </div>
+                </div>
+
+                <div class="community-details" id="detailsPanel">
+                    <div class="empty-details">点击气泡查看社区详情</div>
+                </div>
+            </aside>
+        </main>
+
+        <footer class="timeline">
+            <div class="timeline-controls">
+                <button class="control-btn" id="playBtn">▶</button>
+                <button class="control-btn" id="resetBtn">⏮</button>
+                <div class="slider-container">
+                    <input type="range" id="timeSlider" min="0" max="100" value="0">
+                </div>
+                <div class="time-display" id="timeLabel">时间点: 1</div>
+                <select class="speed-select" id="speedSelect">
+                    <option value="2000">慢速</option>
+                    <option value="1000" selected>正常</option>
+                    <option value="500">快速</option>
+                    <option value="250">极速</option>
+                </select>
+            </div>
+        </footer>
+    </div>
+
+    <div class="loading-overlay" id="loadingOverlay">
+        <div style="text-align: center;">
+            <div class="spinner"></div>
+            <div class="loading-text">正在加载社区演化数据...</div>
+        </div>
+    </div>
+
+    <script>
+        class CommunityEvolutionVisualizer {
+            constructor() {
+                this.canvas = document.getElementById('bubbleCanvas');
+                this.ctx = this.canvas.getContext('2d');
+                this.tooltip = document.getElementById('tooltip');
+                this.timeSlider = document.getElementById('timeSlider');
+                this.timeLabel = document.getElementById('timeLabel');
+                this.playBtn = document.getElementById('playBtn');
+                this.resetBtn = document.getElementById('resetBtn');
+                this.speedSelect = document.getElementById('speedSelect');
+                this.detailsPanel = document.getElementById('detailsPanel');
+                this.modularityValue = document.getElementById('modularityValue');
+                this.modularitySvg = document.getElementById('modularitySvg');
+
+                this.data = null;
+                this.snapshots = [];
+                this.currentIndex = 0;
+                this.isPlaying = false;
+                this.playInterval = null;
+                this.hoveredCommunity = null;
+                this.selectedCommunity = null;
+
+                this.scale = 1;
+                this.offsetX = 0;
+                this.offsetY = 0;
+                this.isDragging = false;
+                this.lastMouseX = 0;
+                this.lastMouseY = 0;
+
+                this.prevCommunities = {};
+
+                this.initCanvas();
+                this.bindEvents();
+                this.loadData();
+            }
+
+            initCanvas() {
+                const rect = this.canvas.parentElement.getBoundingClientRect();
+                this.canvas.width = rect.width * window.devicePixelRatio;
+                this.canvas.height = rect.height * window.devicePixelRatio;
+                this.canvas.style.width = rect.width + 'px';
+                this.canvas.style.height = rect.height + 'px';
+                this.ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+
+                this.viewWidth = rect.width;
+                this.viewHeight = rect.height;
+            }
+
+            bindEvents() {
+                window.addEventListener('resize', () => this.initCanvas());
+
+                this.canvas.addEventListener('mousemove', (e) => this.onMouseMove(e));
+                this.canvas.addEventListener('mouseleave', () => this.onMouseLeave());
+                this.canvas.addEventListener('click', (e) => this.onClick(e));
+
+                this.canvas.addEventListener('mousedown', (e) => this.onDragStart(e));
+                window.addEventListener('mousemove', (e) => this.onDragMove(e));
+                window.addEventListener('mouseup', () => this.onDragEnd());
+
+                this.canvas.addEventListener('wheel', (e) => this.onZoom(e));
+
+                this.timeSlider.addEventListener('input', (e) => {
+                    const idx = parseInt(e.target.value);
+                    this.goToFrame(idx);
+                });
+
+                this.playBtn.addEventListener('click', () => this.togglePlay());
+                this.resetBtn.addEventListener('click', () => this.reset());
+                this.speedSelect.addEventListener('change', () => {
+                    if (this.isPlaying) {
+                        this.stopPlay();
+                        this.startPlay();
+                    }
+                });
+            }
+
+            async loadData() {
+                try {
+                    const response = await fetch('/api/community/evolution?interval=2&resolution=0.8');
+                    const result = await response.json();
+
+                    if (result.success) {
+                        this.data = result.data;
+                        this.snapshots = this.data.snapshots;
+
+                        this.timeSlider.max = this.snapshots.length - 1;
+                        this.drawModularityChart();
+                        this.goToFrame(0);
+
+                        document.getElementById('loadingOverlay').classList.add('hidden');
+                    } else {
+                        console.error('Data loading failed:', result.error);
+                    }
+                } catch (e) {
+                    console.error('Error loading data:', e);
+                }
+            }
+
+            drawModularityChart() {
+                if (!this.data || !this.data.modularity_series) return;
+
+                const data = this.data.modularity_series;
+                const width = 280;
+                const height = 100;
+                const padding = 10;
+
+                const values = data.map(d => d[1]);
+                const minY = Math.min(...values) - 0.05;
+                const maxY = Math.max(...values) + 0.05;
+
+                const points = data.map((d, i) => {
+                    const x = padding + (i / (data.length - 1)) * (width - 2 * padding);
+                    const y = height - padding - ((d[1] - minY) / (maxY - minY)) * (height - 2 * padding);
+                    return `${x},${y}`;
+                }).join(' ');
+
+                const areaPoints = [
+                    `${padding},${height - padding}`,
+                    points,
+                    `${width - padding},${height - padding}`
+                ].join(' ');
+
+                this.modularitySvg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+                this.modularitySvg.innerHTML = `
+                    <defs>
+                        <linearGradient id="areaGradient" x1="0%" y1="0%" x2="0%" y2="100%">
+                            <stop offset="0%" style="stop-color:#10b981;stop-opacity:0.3" />
+                            <stop offset="100%" style="stop-color:#10b981;stop-opacity:0" />
+                        </linearGradient>
+                    </defs>
+                    <polygon points="${areaPoints}" fill="url(#areaGradient)" />
+                    <polyline points="${points}" fill="none" stroke="#10b981" stroke-width="2" />
+                    <circle id="modularityIndicator" cx="0" cy="0" r="4" fill="#10b981" />
+                `;
+            }
+
+            updateModularityIndicator() {
+                if (!this.snapshots.length) return;
+
+                const data = this.data.modularity_series;
+                const width = 280;
+                const height = 100;
+                const padding = 10;
+
+                const values = data.map(d => d[1]);
+                const minY = Math.min(...values) - 0.05;
+                const maxY = Math.max(...values) + 0.05;
+
+                const i = this.currentIndex;
+                const x = padding + (i / (data.length - 1)) * (width - 2 * padding);
+                const y = height - padding - ((data[i][1] - minY) / (maxY - minY)) * (height - 2 * padding);
+
+                const indicator = document.getElementById('modularityIndicator');
+                if (indicator) {
+                    indicator.setAttribute('cx', x);
+                    indicator.setAttribute('cy', y);
+                }
+
+                this.modularityValue.textContent = data[i][1].toFixed(4);
+            }
+
+            goToFrame(index) {
+                this.currentIndex = Math.max(0, Math.min(index, this.snapshots.length - 1));
+                this.timeSlider.value = this.currentIndex;
+                this.timeLabel.textContent = `时间点: ${this.currentIndex + 1}`;
+                this.updateModularityIndicator();
+                this.render();
+            }
+
+            interpolateCommunities(targetCommunities) {
+                const result = [];
+                const factor = this.animationProgress || 1;
+
+                for (const comm of targetCommunities) {
+                    const prev = this.prevCommunities[comm.id];
+                    let x = comm.position.x;
+                    let y = comm.position.y;
+
+                    if (prev) {
+                        x = prev.x + (comm.position.x - prev.x) * factor;
+                        y = prev.y + (comm.position.y - prev.y) * factor;
+                    }
+
+                    result.push({
+                        ...comm,
+                        interpolatedX: x,
+                        interpolatedY: y
+                    });
+                }
+
+                return result;
+            }
+
+            render() {
+                if (!this.snapshots.length) return;
+
+                const snapshot = this.snapshots[this.currentIndex];
+                const communities = this.interpolateCommunities(snapshot.communities);
+
+                this.prevCommunities = {};
+                for (const comm of snapshot.communities) {
+                    this.prevCommunities[comm.id] = {
+                        x: comm.position.x,
+                        y: comm.position.y
+                    };
+                }
+
+                this.ctx.clearRect(0, 0, this.viewWidth, this.viewHeight);
+
+                const centerX = this.viewWidth / 2 + this.offsetX;
+                const centerY = this.viewHeight / 2 + this.offsetY;
+                const scale = Math.min(this.viewWidth, this.viewHeight) * 0.85 * this.scale;
+
+                for (const comm of communities) {
+                    const x = centerX + (comm.interpolatedX - 0.5) * scale;
+                    const y = centerY + (comm.interpolatedY - 0.5) * scale;
+                    const radius = Math.sqrt(comm.size) * 4 + 12;
+
+                    const isHovered = this.hoveredCommunity === comm.id;
+                    const isSelected = this.selectedCommunity === comm.id;
+
+                    this.drawCommunityBubble(x, y, radius, comm.color, isHovered, isSelected);
+                }
+            }
+
+            drawCommunityBubble(x, y, radius, color, isHovered, isSelected) {
+                const ctx = this.ctx;
+
+                ctx.save();
+
+                const gradient = ctx.createRadialGradient(x, y, 0, x, y, radius * 1.5);
+                gradient.addColorStop(0, color + '40');
+                gradient.addColorStop(1, color + '00');
+                ctx.fillStyle = gradient;
+                ctx.beginPath();
+                ctx.arc(x, y, radius * 1.5, 0, Math.PI * 2);
+                ctx.fill();
+
+                const mainGradient = ctx.createRadialGradient(
+                    x - radius * 0.3, y - radius * 0.3, 0,
+                    x, y, radius
+                );
+                mainGradient.addColorStop(0, this.lightenColor(color, 30));
+                mainGradient.addColorStop(0.7, color);
+                mainGradient.addColorStop(1, this.darkenColor(color, 20));
+
+                ctx.fillStyle = mainGradient;
+                ctx.beginPath();
+                ctx.arc(x, y, radius, 0, Math.PI * 2);
+                ctx.fill();
+
+                if (isHovered || isSelected) {
+                    ctx.strokeStyle = isSelected ? '#ffffff' : this.lightenColor(color, 50);
+                    ctx.lineWidth = isSelected ? 3 : 2;
+                    ctx.stroke();
+                }
+
+                ctx.globalAlpha = 0.3;
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.arc(x - radius * 0.3, y - radius * 0.3, radius * 0.2, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.restore();
+            }
+
+            lightenColor(color, percent) {
+                const num = parseInt(color.replace('#', ''), 16);
+                const amt = Math.round(2.55 * percent);
+                const R = Math.min(255, (num >> 16) + amt);
+                const G = Math.min(255, (num >> 8 & 0x00FF) + amt);
+                const B = Math.min(255, (num & 0x0000FF) + amt);
+                return `rgb(${R}, ${G}, ${B})`;
+            }
+
+            darkenColor(color, percent) {
+                const num = parseInt(color.replace('#', ''), 16);
+                const amt = Math.round(2.55 * percent);
+                const R = Math.max(0, (num >> 16) - amt);
+                const G = Math.max(0, (num >> 8 & 0x00FF) - amt);
+                const B = Math.max(0, (num & 0x0000FF) - amt);
+                return `rgb(${R}, ${G}, ${B})`;
+            }
+
+            getCommunityAtMouse(mouseX, mouseY) {
+                if (!this.snapshots.length) return null;
+
+                const snapshot = this.snapshots[this.currentIndex];
+                const communities = this.interpolateCommunities(snapshot.communities);
+
+                const centerX = this.viewWidth / 2 + this.offsetX;
+                const centerY = this.viewHeight / 2 + this.offsetY;
+                const scale = Math.min(this.viewWidth, this.viewHeight) * 0.85 * this.scale;
+
+                for (let i = communities.length - 1; i >= 0; i--) {
+                    const comm = communities[i];
+                    const x = centerX + (comm.interpolatedX - 0.5) * scale;
+                    const y = centerY + (comm.interpolatedY - 0.5) * scale;
+                    const radius = Math.sqrt(comm.size) * 4 + 12;
+
+                    const dx = mouseX - x;
+                    const dy = mouseY - y;
+                    const dist = Math.sqrt(dx * dx + dy * dy);
+
+                    if (dist <= radius) {
+                        return comm;
+                    }
+                }
+
+                return null;
+            }
+
+            onMouseMove(e) {
+                const rect = this.canvas.getBoundingClientRect();
+                const mouseX = e.clientX - rect.left;
+                const mouseY = e.clientY - rect.top;
+
+                const comm = this.getCommunityAtMouse(mouseX, mouseY);
+
+                if (comm) {
+                    this.hoveredCommunity = comm.id;
+                    this.showTooltip(comm, e.clientX, e.clientY);
+                    this.canvas.style.cursor = 'pointer';
+                } else {
+                    this.hoveredCommunity = null;
+                    this.hideTooltip();
+                    if (!this.isDragging) {
+                        this.canvas.style.cursor = 'grab';
+                    }
+                }
+
+                this.render();
+            }
+
+            onMouseLeave() {
+                this.hoveredCommunity = null;
+                this.hideTooltip();
+                this.canvas.style.cursor = 'grab';
+                this.render();
+            }
+
+            onClick(e) {
+                const rect = this.canvas.getBoundingClientRect();
+                const mouseX = e.clientX - rect.left;
+                const mouseY = e.clientY - rect.top;
+
+                const comm = this.getCommunityAtMouse(mouseX, mouseY);
+
+                if (comm) {
+                    if (this.selectedCommunity === comm.id) {
+                        this.selectedCommunity = null;
+                        this.showEmptyDetails();
+                    } else {
+                        this.selectedCommunity = comm.id;
+                        this.showCommunityDetails(comm);
+                    }
+                } else {
+                    this.selectedCommunity = null;
+                    this.showEmptyDetails();
+                }
+
+                this.render();
+            }
+
+            showTooltip(comm, x, y) {
+                const snapshot = this.snapshots[this.currentIndex];
+                const fullComm = snapshot.communities.find(c => c.id === comm.id);
+
+                this.tooltip.innerHTML = `
+                    <div class="tooltip-title">
+                        <span class="tooltip-color" style="background: ${comm.color}"></span>
+                        ${fullComm ? fullComm.name : comm.id}
+                    </div>
+                    <div class="tooltip-row">
+                        <span class="tooltip-label">专利数量:</span>
+                        <span class="tooltip-value">${comm.size}</span>
+                    </div>
+                    <div class="tooltip-row">
+                        <span class="tooltip-label">核心专利:</span>
+                        <span class="tooltip-value">${comm.core_nodes ? comm.core_nodes.length : 0} 项</span>
+                    </div>
+                `;
+
+                this.tooltip.style.left = (x + 15) + 'px';
+                this.tooltip.style.top = (y + 15) + 'px';
+                this.tooltip.classList.add('visible');
+            }
+
+            hideTooltip() {
+                this.tooltip.classList.remove('visible');
+            }
+
+            showCommunityDetails(comm) {
+                const snapshot = this.snapshots[this.currentIndex];
+                const fullComm = snapshot.communities.find(c => c.id === comm.id);
+
+                if (!fullComm) return;
+
+                const coreNodes = fullComm.core_nodes || [];
+
+                this.detailsPanel.innerHTML = `
+                    <div class="details-header">
+                        <div class="details-color" style="background: ${fullComm.color}"></div>
+                        <div class="details-name">${fullComm.name}</div>
+                    </div>
+                    <div class="details-stats">
+                        <div class="stat-card">
+                            <div class="stat-label">专利数量</div>
+                            <div class="stat-value">${fullComm.size}</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-label">核心专利</div>
+                            <div class="stat-value">${coreNodes.length}</div>
+                        </div>
+                    </div>
+                    <div class="core-nodes-title">Top 核心专利 (按 PageRank)</div>
+                    ${coreNodes.slice(0, 8).map(node => `
+                        <div class="core-node-item">
+                            <span class="core-node-id">${node.id}</span>
+                            <span class="core-node-score">${node.pagerank.toFixed(4)}</span>
+                        </div>
+                    `).join('')}
+                `;
+            }
+
+            showEmptyDetails() {
+                this.detailsPanel.innerHTML = '<div class="empty-details">点击气泡查看社区详情</div>';
+            }
+
+            onDragStart(e) {
+                if (e.button === 0) {
+                    this.isDragging = true;
+                    this.lastMouseX = e.clientX;
+                    this.lastMouseY = e.clientY;
+                }
+            }
+
+            onDragMove(e) {
+                if (this.isDragging) {
+                    this.offsetX += e.clientX - this.lastMouseX;
+                    this.offsetY += e.clientY - this.lastMouseY;
+                    this.lastMouseX = e.clientX;
+                    this.lastMouseY = e.clientY;
+                    this.render();
+                }
+            }
+
+            onDragEnd() {
+                this.isDragging = false;
+            }
+
+            onZoom(e) {
+                e.preventDefault();
+                const delta = e.deltaY > 0 ? 0.9 : 1.1;
+                this.scale = Math.max(0.3, Math.min(3, this.scale * delta));
+                this.render();
+            }
+
+            togglePlay() {
+                if (this.isPlaying) {
+                    this.stopPlay();
+                } else {
+                    this.startPlay();
+                }
+            }
+
+            startPlay() {
+                this.isPlaying = true;
+                this.playBtn.textContent = '⏸';
+
+                const speed = parseInt(this.speedSelect.value);
+                this.playInterval = setInterval(() => {
+                    if (this.currentIndex >= this.snapshots.length - 1) {
+                        this.currentIndex = 0;
+                    } else {
+                        this.currentIndex++;
+                    }
+                    this.goToFrame(this.currentIndex);
+                }, speed);
+            }
+
+            stopPlay() {
+                this.isPlaying = false;
+                this.playBtn.textContent = '▶';
+                if (this.playInterval) {
+                    clearInterval(this.playInterval);
+                    this.playInterval = null;
+                }
+            }
+
+            reset() {
+                this.stopPlay();
+                this.goToFrame(0);
+                this.scale = 1;
+                this.offsetX = 0;
+                this.offsetY = 0;
+                this.selectedCommunity = null;
+                this.showEmptyDetails();
+                this.render();
+            }
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            window.visualizer = new CommunityEvolutionVisualizer();
+        });
+    </script>
+</body>
+</html>
